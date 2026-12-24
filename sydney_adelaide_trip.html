@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Sydney → Adelaide Road Trip (Dec 2026 – Jan 2027)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --hotel: #2563eb;
+      --fuel: #ea580c;
+      --poi: #7c3aed;
+      --cafe: #16a34a;
+      --danger: #dc2626;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+
+    /* Top Weather & Status Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: #0f172a;
+      color: #f8fafc;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+    }
+    .topbar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px 6px;
+      gap: 8px;
+    }
+    .app-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sync-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .status-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .status-online { background: rgba(22, 163, 74, 0.22); color: #86efac; }
+    .status-offline { background: rgba(234, 88, 12, 0.25); color: #fdba74; }
+    .ticker-wrap {
+      overflow: hidden;
+      white-space: nowrap;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 6px 0;
+      font-size: 12px;
+      color: #cbd5e1;
+      background: #1e293b;
+    }
+    .ticker-track {
+      display: inline-block;
+      padding-left: 100%;
+      animation: marquee 34s linear infinite;
+    }
+    .ticker-wrap:hover .ticker-track { animation-play-state: paused; }
+    .ticker-item { display: inline-block; margin-right: 26px; }
+    .ticker-item strong { color: #38bdf8; }
+    @keyframes marquee {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+    .sync-meta {
+      font-size: 10px;
+      color: #94a3b8;
+      padding: 2px 14px 6px;
+      background: #0f172a;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Container & Tabs */
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 1000;
+      background: #ffffff;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+      box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+    }
+    .nav-btn {
+      border: none;
+      background: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 5px 2px;
+      cursor: pointer;
+    }
+    .nav-btn .ico { font-size: 18px; line-height: 1; }
+    .nav-btn.active { color: var(--primary); }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .day-pill {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+    }
+    .route-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+      color: var(--text);
+    }
+    .meta-line {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 4px 0 8px;
+    }
+    .status-chip {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .chip-confirmed { background: #dcfce7; color: #166534; }
+    .chip-planned { background: #fef3c7; color: #92400e; }
+    .chip-free { background: #e0e7ff; color: #3730a3; }
+    .chip-fuel { background: #ffedd5; color: #9a3412; }
+    .chip-cafe { background: #dcfce7; color: #166534; }
+
+    .hotel-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13px;
+      margin: 8px 0;
+    }
+    .hotel-box strong { display: block; margin-bottom: 2px; }
+    .hotel-box small { color: var(--muted); display: block; }
+    .activities {
+      font-size: 13px;
+      line-height: 1.45;
+      color: #334155;
+      margin: 6px 0 10px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-waze { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
+    .btn-danger { background: #fef2f2; color: var(--danger); border-color: #fecaca; padding: 5px 9px; font-size: 11px; }
+
+    /* Map Tab */
+    .layer-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .layer-chip {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .layer-chip .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .layer-chip.active {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+    #map {
+      width: 100%;
+      height: 410px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      background: #e2e8f0;
+    }
+    .pin-drawer {
+      margin-top: 10px;
+      background: #fff;
+      border-radius: var(--radius);
+      padding: 13px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      display: none;
+    }
+    .pin-drawer.open { display: block; }
+    .quick-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .quick-item {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 12px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .quick-item:active { background: var(--surface-alt); }
+    .quick-item strong { display: block; font-size: 13px; margin-bottom: 2px; }
+    .quick-item span { color: var(--muted); }
+
+    /* Section Headers */
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 16px 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .strategy-card {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+      color: #f8fafc;
+      border: none;
+    }
+    .strategy-card ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .strategy-card li { margin-bottom: 6px; }
+
+    /* Expense Summary & Form */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    @media (min-width: 600px) {
+      .summary-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    .stat-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: var(--shadow);
+    }
+    .stat-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .stat-val { font-size: 18px; font-weight: 800; margin-top: 4px; color: var(--text); }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .form-grid .full { grid-column: 1 / -1; }
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 13px;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+    .expense-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .expense-row:last-child { border-bottom: none; }
+    .expense-amt { font-weight: 700; white-space: nowrap; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .empty-note { color: var(--muted); font-size: 13px; text-align: center; padding: 14px; }
+  </style>
+</head>
+<body>
+
+  <!-- Always-on-top Weather & Status Ticker -->
+  <header class="topbar">
+    <div class="topbar-head">
+      <div class="app-title">Sydney → Adelaide · Dec 2026</div>
+      <div class="sync-controls">
+        <span id="statusBadge" class="status-badge status-online">● Ready</span>
+      </div>
+    </div>
+    <div class="ticker-wrap">
+      <div id="weatherTicker" class="ticker-track">
+        <span class="ticker-item">Loading live weather across 7 route cities…</span>
+      </div>
+    </div>
+    <div class="sync-meta">
+      <span>Standalone Offline Edition · v1.0</span>
+      <span>Saved directly on phone</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: ITINERARY -->
+    <section id="tab-itinerary" class="tab-panel active">
+      <div id="itineraryList"></div>
+    </section>
+
+    <!-- TAB 2: MAP -->
+    <section id="tab-map" class="tab-panel">
+      <div class="layer-bar" id="layerBar">
+        <button class="layer-chip active" data-layer="hotels" type="button"><span class="dot" style="background:var(--hotel)"></span>Hotels</button>
+        <button class="layer-chip active" data-layer="fuel" type="button"><span class="dot" style="background:var(--fuel)"></span>Fuel Stops</button>
+        <button class="layer-chip active" data-layer="poi" type="button"><span class="dot" style="background:var(--poi)"></span>POIs</button>
+        <button class="layer-chip active" data-layer="cafes" type="button"><span class="dot" style="background:var(--cafe)"></span>Veg & Chicken Cafés</button>
+      </div>
+      <div id="map"></div>
+      <div id="pinDrawer" class="pin-drawer"></div>
+      <div class="section-title">Quick-Jump Pins</div>
+      <div id="quickJumpList" class="quick-list"></div>
+    </section>
+
+    <!-- TAB 3: FUEL & CAFÉS -->
+    <section id="tab-fuel" class="tab-panel">
+      <div class="card strategy-card">
+        <div style="font-size:15px;font-weight:700;">Mazda CX-30 Fuel Discount Stack (95/98 RON)</div>
+        <ul>
+          <li><strong>Ampol / EG Ampol (Primary — ~17–18c/L off):</strong> Scan 4c/L Everyday Rewards voucher + pay inside with a 6% discounted AmpolCash gift card.</li>
+          <li><strong>Costco Fuel (Sydney & Adelaide):</strong> 98 RON only (~212.7c/L in Adelaide). Membership card required; no gift cards.</li>
+          <li><strong>7-Eleven Backup (~11.5c/L off):</strong> 6c/L EnergyAustralia barcode + 2.5% discounted gift card if no cheaper independent is nearby.</li>
+        </ul>
+      </div>
+      <div class="section-title">Optimized Fuel Stops</div>
+      <div id="fuelList"></div>
+      <div class="section-title">Holiday-Vetted Veg & Chicken Cafés</div>
+      <div id="cafeList"></div>
+    </section>
+
+    <!-- TAB 4: EXPENSES -->
+    <section id="tab-expenses" class="tab-panel">
+      <div class="summary-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Trip Spend</div>
+          <div id="statTotal" class="stat-val">A$0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Per Person (2 Adults)</div>
+          <div id="statPerPerson" class="stat-val">A$0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Fuel Spend</div>
+          <div id="statFuel" class="stat-val">A$0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Accommodation</div>
+          <div id="statAccom" class="stat-val">A$0.00</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Quick-Add Expense (Saved on Device)</div>
+        <form id="expenseForm" class="form-grid">
+          <input id="expItem" class="full" type="text" placeholder="Item (e.g., Ampol Wodonga 95 RON)" required />
+          <select id="expCat">
+            <option value="Fuel">Fuel</option>
+            <option value="Accommodation">Accommodation</option>
+            <option value="Food & Cafés">Food & Cafés</option>
+            <option value="Activities">Activities</option>
+            <option value="Other">Other</option>
+          </select>
+          <input id="expAmount" type="number" step="0.01" min="0" placeholder="Amount (AUD)" required />
+          <input id="expDate" type="text" placeholder="Date (e.g., 28 Dec 2026)" />
+          <button class="btn btn-primary" type="submit">+ Add Expense</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong style="font-size:14px;">Expense Ledger</strong>
+          <button id="resetExpensesBtn" class="btn" type="button" style="font-size:11px;padding:4px 9px;">Reset Defaults</button>
+        </div>
+        <div id="expenseList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="itinerary" type="button"><span class="ico">🗓️</span>Itinerary</button>
+    <button class="nav-btn" data-tab="map" type="button"><span class="ico">🗺️</span>Map</button>
+    <button class="nav-btn" data-tab="fuel" type="button"><span class="ico">⛽</span>Fuel & Cafés</button>
+    <button class="nav-btn" data-tab="expenses" type="button"><span class="ico">💰</span>Expenses</button>
+  </nav>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const STORAGE_KEY_EXPENSES = "roadtrip_standalone_expenses_v1";
+
+    const ROUTE_COORDS = [
+      [-33.8688, 151.2093], [-33.9522, 150.8962], [-36.0807, 146.9165], [-37.7547, 145.6889],
+      [-37.8384, 144.9954], [-38.3305, 144.3256], [-38.5401, 143.9746], [-38.7586, 143.6708],
+      [-38.6621, 143.1051], [-38.3818, 142.4878], [-37.8284, 140.7828], [-34.9285, 138.6007],
+      [-35.0355, 138.8142], [-34.1847, 142.1625], [-34.5074, 144.8436], [-35.1189, 147.3598],
+      [-33.8688, 151.2093]
+    ];
+
+    const WEATHER_CITIES = [
+      { name: "Sydney", lat: -33.8688, lng: 151.2093 },
+      { name: "Albury", lat: -36.0807, lng: 146.9165 },
+      { name: "Warburton", lat: -37.7547, lng: 145.6889 },
+      { name: "Melbourne", lat: -37.8136, lng: 144.9631 },
+      { name: "Warrnambool", lat: -38.3818, lng: 142.4878 },
+      { name: "Adelaide", lat: -34.9285, lng: 138.6007 },
+      { name: "Wagga Wagga", lat: -35.1189, lng: 147.3598 }
+    ];
+
+    const TRIP_DATA = {
+      Itinerary: [
+        { Day: "Day 1", Date: "Fri 25 Dec 2026", Route: "Sydney → Albury", Distance_km: 550, Drive_Time: "5h 45m", Accommodation: "Mantra Albury Hotel", Status: "Confirmed", Address: "524 Smollett St, Albury NSW 2640", CheckIn_Notes: "Check-in 2:00 PM", Activities: "Hume Highway south to Albury for Christmas night along the Murray River.", Lat: -36.0807, Lng: 146.9165 },
+        { Day: "Day 2", Date: "Sat 26 Dec 2026", Route: "Albury → Warburton / Yarra Valley", Distance_km: 340, Drive_Time: "3h 45m", Accommodation: "Green Gables Motel", Status: "Confirmed", Address: "16 La La Ave, Warburton VIC 3799", CheckIn_Notes: "Check-in 3:00 PM", Activities: "Drive into Victoria to Warburton; explore Californian Redwood Forest & Yarra River Walk.", Lat: -37.7547, Lng: 145.6889 },
+        { Day: "Day 3", Date: "Sun 27 Dec 2026", Route: "Warburton → Melbourne (South Yarra)", Distance_km: 75, Drive_Time: "1h 20m", Accommodation: "The Olsen Melbourne - Art Series", Status: "Confirmed", Address: "637–641 Chapel St, South Yarra VIC 3141", CheckIn_Notes: "Check-in 2:00 PM (Rear Daly St parking)", Activities: "Morning drive to South Yarra; explore Chapel St, Royal Botanic Gardens, Queen Victoria Market & CBD laneways.", Lat: -37.8384, Lng: 144.9954 },
+        { Day: "Day 4", Date: "Mon 28 Dec 2026", Route: "Melbourne → Warrnambool (Great Ocean Rd)", Distance_km: 375, Drive_Time: "5h 15m", Accommodation: "Blue Whale Motor Inn / Raglan Motor Inn", Status: "Planned (≤ A$150/nt)", Address: "Raglan Parade, Warrnambool VIC 3280", CheckIn_Notes: "Also explored options toward Mt Gambier under $250", Activities: "Full coastal route via Torquay, Lorne, Kennett River, Apollo Bay, Twelve Apostles & Loch Ard Gorge at golden hour.", Lat: -38.3818, Lng: 142.4878 },
+        { Day: "Day 5", Date: "Tue 29 Dec 2026", Route: "Warrnambool → Adelaide", Distance_km: 610, Drive_Time: "6h 30m", Accommodation: "Staying with Friends (Adelaide)", Status: "Confirmed (Free)", Address: "Adelaide SA 5000", CheckIn_Notes: "3 Nights (29–31 Dec)", Activities: "Drive via Port Fairy and Mount Gambier (Blue Lake / Warwar stop), arriving in Adelaide late afternoon.", Lat: -34.9285, Lng: 138.6007 },
+        { Day: "Day 6", Date: "Wed 30 Dec 2026", Route: "Adelaide Hills: Hahndorf & Strawberries", Distance_km: 65, Drive_Time: "1h 00m", Accommodation: "Staying with Friends (Adelaide)", Status: "Confirmed (Free)", Address: "2106 Mount Barker Rd, Hahndorf SA 5245", CheckIn_Notes: "Day trip return", Activities: "Morning strawberry picking at Beerenberg Farm (opens 9:00 AM; check 9am patch status), followed by German main street lunch in Hahndorf.", Lat: -35.0355, Lng: 138.8142 },
+        { Day: "Day 7", Date: "Thu 31 Dec 2026", Route: "Adelaide Oval BBL Match & NYE Fireworks", Distance_km: 0, Drive_Time: "Local", Accommodation: "Staying with Friends (Adelaide)", Status: "Confirmed (Free)", Address: "War Memorial Dr, North Adelaide SA 5006", CheckIn_Notes: "Gates 4:45 PM, first ball 6:45 PM", Activities: "Adelaide Strikers vs Melbourne Stars, post-match show (The Presets) & River Torrens fireworks.", Lat: -34.9155, Lng: 138.5961 },
+        { Day: "Day 8", Date: "Fri 1 Jan 2027", Route: "Adelaide → Wagga Wagga", Distance_km: 915, Drive_Time: "9h 45m", Accommodation: "Junction Motel Wagga / The Manhattan", Status: "Planned (≤ A$150/nt)", Address: "Wagga Wagga NSW 2650", CheckIn_Notes: "Early NYD departure", Activities: "East along Sturt Highway via Mildura and Hay to Wagga Wagga.", Lat: -35.1189, Lng: 147.3598 },
+        { Day: "Day 9", Date: "Sat 2 Jan 2027", Route: "Wagga Wagga → Sydney", Distance_km: 460, Drive_Time: "4h 45m", Accommodation: "Home (Sydney)", Status: "Confirmed", Address: "Sydney NSW 2000", CheckIn_Notes: "Arrive early afternoon", Activities: "Morning cruise back up the Hume Highway, arriving home in Sydney by early afternoon.", Lat: -33.8688, Lng: 151.2093 }
+      ],
+      Pins: [
+        { ID: "h1", Layer: "hotels", Name: "Mantra Albury Hotel", Day: "Day 1", Address: "524 Smollett St, Albury NSW", Badge: "Confirmed", Notes: "Check-in 2:00 PM", Lat: -36.0807, Lng: 146.9165 },
+        { ID: "h2", Layer: "hotels", Name: "Green Gables Motel", Day: "Day 2", Address: "16 La La Ave, Warburton VIC", Badge: "Confirmed", Notes: "Check-in 3:00 PM", Lat: -37.7547, Lng: 145.6889 },
+        { ID: "h3", Layer: "hotels", Name: "The Olsen Melbourne - Art Series", Day: "Day 3", Address: "637 Chapel St, South Yarra VIC", Badge: "Confirmed", Notes: "Rear Daly St parking", Lat: -37.8384, Lng: 144.9954 },
+        { ID: "h4", Layer: "hotels", Name: "Blue Whale Motor Inn / Raglan Motor Inn", Day: "Day 4", Address: "Raglan Pde, Warrnambool VIC", Badge: "Planned ≤ $150/nt", Notes: "Coastal stopover", Lat: -38.3802, Lng: 142.4955 },
+        { ID: "h5", Layer: "hotels", Name: "Friends' Place (Adelaide Base)", Day: "Days 5–7", Address: "Adelaide SA", Badge: "Confirmed (Free)", Notes: "3 nights (29–31 Dec)", Lat: -34.9285, Lng: 138.6007 },
+        { ID: "h6", Layer: "hotels", Name: "Junction Motel / The Manhattan Wagga", Day: "Day 8", Address: "Wagga Wagga NSW", Badge: "Planned ≤ $150/nt", Notes: "Sturt Hwy stopover", Lat: -35.1189, Lng: 147.3598 },
+        { ID: "f1", Layer: "fuel", Name: "Start: Speedway Casula (or Costco Casula)", Day: "Day 1", Address: "572 Hume Hwy, Casula NSW", Badge: "Start · 98 RON", Notes: "98 RON ~219.9c/L (Costco 98: 228.7c/L)", Lat: -33.9522, Lng: 150.8962 },
+        { ID: "f2", Layer: "fuel", Name: "Stop 1: Ampol Foodary Wodonga Riverina", Day: "Day 1", Address: "89 Thomas Mitchell Dr, Wodonga VIC", Badge: "4c EDR + 6% Ampol GC", Notes: "~555 km · Amplify 95 ~236.9c → ~218.9c net", Lat: -36.1215, Lng: 146.8881 },
+        { ID: "f3", Layer: "fuel", Name: "Stop 2: EG Ampol Warrnambool", Day: "Day 4", Address: "Raglan Pde, Warrnambool VIC", Badge: "4c EDR + 6% Ampol GC", Notes: "~630 km · U95 ~210.9–222.9c → ~200.1–205.8c net", Lat: -38.3812, Lng: 142.4982 },
+        { ID: "f4", Layer: "fuel", Name: "Stop 3: Ampol East Roadhouse Mt Gambier", Day: "Day 5", Address: "Mount Gambier SA", Badge: "4c EDR + 6% Ampol GC", Notes: "~185 km · Amplify 95 ~216.9c → ~200.1c net", Lat: -37.8289, Lng: 140.8051 },
+        { ID: "f5", Layer: "fuel", Name: "Stop 4: Costco Fuel Kilburn (Adelaide)", Day: "Day 6", Address: "404 Churchill Rd, Kilburn SA", Badge: "Costco 98 RON · 212.7c", Notes: "Membership card required; no gift cards", Lat: -34.8615, Lng: 138.5878 },
+        { ID: "f6", Layer: "fuel", Name: "Stop 5: APCO Mildura", Day: "Day 8", Address: "Mildura VIC", Badge: "Cheap Raw U95", Notes: "~400 km · U95 ~207.5c/L raw board price (beats local Ampol)", Lat: -34.1956, Lng: 142.1522 },
+        { ID: "f7", Layer: "fuel", Name: "Stop 6: Pearl Energy Wagga Wagga", Day: "Day 8", Address: "Wagga Wagga NSW", Badge: "Cheap Raw U95", Notes: "~515 km · U95 ~228.5c/L raw board price", Lat: -35.1121, Lng: 147.3688 },
+        { ID: "p1", Layer: "poi", Name: "Californian Redwood Forest", Day: "Day 2", Address: "Cement Creek Rd, Warburton VIC", Badge: "POI", Notes: "Explore Yarra Valley forest walk", Lat: -37.7219, Lng: 145.7364 },
+        { ID: "p2", Layer: "poi", Name: "Split Point Lighthouse & Memorial Arch", Day: "Day 4", Address: "Aireys Inlet VIC", Badge: "POI", Notes: "Great Ocean Road landmark", Lat: -38.4675, Lng: 144.1047 },
+        { ID: "p3", Layer: "poi", Name: "Twelve Apostles & Loch Ard Gorge", Day: "Day 4", Address: "Port Campbell National Park VIC", Badge: "POI", Notes: "Golden hour stop", Lat: -38.6621, Lng: 143.1051 },
+        { ID: "p4", Layer: "poi", Name: "Blue Lake / Warwar", Day: "Day 5", Address: "Mount Gambier SA", Badge: "POI", Notes: "Volcanic crater lake stop", Lat: -37.8442, Lng: 140.7775 },
+        { ID: "p5", Layer: "poi", Name: "Beerenberg Farm (Strawberry Picking)", Day: "Day 6", Address: "2106 Mount Barker Rd, Hahndorf SA", Badge: "POI", Notes: "Wed 30 Dec · Opens 9:00 AM; check patch status", Lat: -35.0355, Lng: 138.8142 },
+        { ID: "p6", Layer: "poi", Name: "Hahndorf Historic Main Street", Day: "Day 6", Address: "Mount Barker Rd, Hahndorf SA", Badge: "POI", Notes: "Wed 30 Dec · German main street lunch", Lat: -35.0289, Lng: 138.8091 },
+        { ID: "p7", Layer: "poi", Name: "Adelaide Oval (BBL NYE Match)", Day: "Day 7", Address: "War Memorial Dr, North Adelaide SA", Badge: "POI", Notes: "Thu 31 Dec · Strikers vs Stars, The Presets & fireworks", Lat: -34.9155, Lng: 138.5961 },
+        { ID: "p8", Layer: "poi", Name: "Glenelg Beach & Jetty", Day: "Adelaide", Address: "Glenelg SA", Badge: "POI", Notes: "Optional Adelaide coastal walk", Lat: -34.9801, Lng: 138.5112 },
+        { ID: "c1", Layer: "cafes", Name: "House of Ivy (Albury)", Day: "Day 1–2", Address: "8/501 Dean St, Albury NSW", Badge: "Veg & Chicken", Notes: "Veg: Veg Roll & Vegan Big Brekkie | Chicken: Chicken Burger & Grilled Chicken", Lat: -36.0798, Lng: 146.9179 },
+        { ID: "c2", Layer: "cafes", Name: "Early Bird Cafe (Albury)", Day: "Day 1–2", Address: "1/553 Dean St, Albury NSW", Badge: "Open Dec 25/26 7am–2pm", Notes: "Veg: Veggie Omelettes & Haloumi | Chicken: Chicken Club & Poached Chicken", Lat: -36.0794, Lng: 146.9152 },
+        { ID: "c3", Layer: "cafes", Name: "Bohemia Cafe & Bar (Warrnambool)", Day: "Day 4", Address: "127 Kepler St, Warrnambool VIC", Badge: "Open Dec 28", Notes: "Veg: Middle Eastern Veg Plate & Green Bowl | Chicken: Spiced Chicken Mains", Lat: -38.3821, Lng: 142.4845 },
+        { ID: "c4", Layer: "cafes", Name: "Tilly Divine Cafe (Warrnambool)", Day: "Day 4", Address: "174 Liebig St, Warrnambool VIC", Badge: "Veg & Chicken", Notes: "Veg: Veggie Frittata & Sourdough | Chicken: Crispy Chicken Burger", Lat: -38.3809, Lng: 142.4822 },
+        { ID: "c5", Layer: "cafes", Name: "Day Kitty (Warrnambool)", Day: "Day 4", Address: "52B Kepler St, Warrnambool VIC", Badge: "Organic Veg/Vegan", Notes: "Veg: 100% Organic Veg / Vegan | Chicken: Coffee & Pastry Stop", Lat: -38.3845, Lng: 142.4851 },
+        { ID: "c6", Layer: "cafes", Name: "Larry's Cafe (Wagga Wagga)", Day: "Day 8–9", Address: "10 Best St, Wagga Wagga NSW", Badge: "Open Jan 2", Notes: "Veg: Vege Brekkie Wrap & Halloumi | Chicken: Chicken Pesto Toastie", Lat: -35.1112, Lng: 147.3675 },
+        { ID: "c7", Layer: "cafes", Name: "Bayleaf Cafe (Wagga Wagga)", Day: "Day 8–9", Address: "14B Baylis St, Wagga Wagga NSW", Badge: "Veg & Chicken", Notes: "Veg: Smashed Avo & Veggie Bowl | Chicken: Chicken Caesar & Grilled Chicken", Lat: -35.1095, Lng: 147.3698 }
+      ],
+      DefaultExpenses: [
+        { Item: "Mantra Albury Hotel", Category: "Accommodation", Date: "25 Dec 2026", Amount_AUD: 145.00, Status: "Confirmed" },
+        { Item: "Green Gables Motel Warburton", Category: "Accommodation", Date: "26 Dec 2026", Amount_AUD: 135.00, Status: "Confirmed" },
+        { Item: "The Olsen Melbourne - Art Series", Category: "Accommodation", Date: "27 Dec 2026", Amount_AUD: 150.00, Status: "Confirmed" },
+        { Item: "Warrnambool Motel Est.", Category: "Accommodation", Date: "28 Dec 2026", Amount_AUD: 140.00, Status: "Planned" },
+        { Item: "Wagga Wagga Motel Est.", Category: "Accommodation", Date: "1 Jan 2027", Amount_AUD: 120.00, Status: "Planned" },
+        { Item: "Full Loop CX-30 95/98 Fuel Budget", Category: "Fuel", Date: "25 Dec – 2 Jan", Amount_AUD: 465.00, Status: "Planned" }
+      ]
+    };
+
+    const LAYER_COLORS = {
+      hotels: "#2563eb",
+      fuel: "#ea580c",
+      poi: "#7c3aed",
+      cafes: "#16a34a"
+    };
+
+    let state = {
+      expenses: loadExpenses(),
+      activeLayers: new Set(["hotels", "fuel", "poi", "cafes"]),
+      map: null,
+      layerGroups: {},
+      markersById: {}
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function gmapsUrl(lat, lng, label) {
+      const q = lat && lng ? `${lat},${lng}` : encodeURIComponent(label || "");
+      return `https://www.google.com/maps/dir/?api=1&destination=${q}`;
+    }
+
+    function wazeUrl(lat, lng, label) {
+      if (lat && lng) {
+        return `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`;
+      }
+      return `https://waze.com/ul?q=${encodeURIComponent(label || "")}&navigate=yes`;
+    }
+
+    function formatAUD(num) {
+      const n = Number(num) || 0;
+      return `A$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function loadExpenses() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_EXPENSES);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(TRIP_DATA.DefaultExpenses));
+    }
+
+    function saveExpenses() {
+      try {
+        localStorage.setItem(STORAGE_KEY_EXPENSES, JSON.stringify(state.expenses));
+      } catch (e) {}
+    }
+
+    function updateOnlineBadge() {
+      const badge = document.getElementById("statusBadge");
+      if (navigator.onLine) {
+        badge.className = "status-badge status-online";
+        badge.textContent = "● Online";
+      } else {
+        badge.className = "status-badge status-offline";
+        badge.textContent = "● Offline";
+      }
+    }
+
+    async function fetchWeather() {
+      const ticker = document.getElementById("weatherTicker");
+      try {
+        const lats = WEATHER_CITIES.map(c => c.lat).join(",");
+        const lngs = WEATHER_CITIES.map(c => c.lng).join(",");
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&current_weather=true`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Weather fetch failed");
+        const results = await res.json();
+        const items = WEATHER_CITIES.map((city, i) => {
+          const w = Array.isArray(results) ? results[i]?.current_weather : results?.current_weather;
+          if (!w) return `<span class="ticker-item"><strong>${escapeHtml(city.name)}</strong>: —</span>`;
+          return `<span class="ticker-item"><strong>${escapeHtml(city.name)}</strong>: ${Math.round(w.temperature)}°C · wind ${Math.round(w.windspeed)} km/h</span>`;
+        });
+        ticker.innerHTML = items.join("") + items.join("");
+      } catch (e) {
+        ticker.innerHTML = `<span class="ticker-item">Offline mode — live weather paused, all trip details available locally.</span>`;
+      }
+    }
+
+    function statusChipClass(status) {
+      const s = String(status || "").toLowerCase();
+      if (s.includes("free")) return "chip-free";
+      if (s.includes("confirm")) return "chip-confirmed";
+      return "chip-planned";
+    }
+
+    function renderItinerary() {
+      const el = document.getElementById("itineraryList");
+      el.innerHTML = TRIP_DATA.Itinerary.map(r => {
+        const dist = r.Distance_km ? `${r.Distance_km} km` : "Local";
+        const time = r.Drive_Time || "";
+        return `
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <span class="day-pill">${escapeHtml(r.Day)} · ${escapeHtml(r.Date)}</span>
+                <h2 class="route-title">${escapeHtml(r.Route)}</h2>
+              </div>
+              <span class="status-chip ${statusChipClass(r.Status)}">${escapeHtml(r.Status)}</span>
+            </div>
+            <div class="meta-line">🚗 ${escapeHtml(dist)}${time ? " · " + escapeHtml(time) : ""}</div>
+            <div class="hotel-box">
+              <strong>🏨 ${escapeHtml(r.Accommodation)}</strong>
+              <small>${escapeHtml(r.Address)}</small>
+              ${r.CheckIn_Notes ? `<small>ℹ️ ${escapeHtml(r.CheckIn_Notes)}</small>` : ""}
+            </div>
+            <div class="activities">${escapeHtml(r.Activities)}</div>
+            <div class="btn-row">
+              <a class="btn btn-primary" target="_blank" rel="noopener" href="${gmapsUrl(r.Lat, r.Lng, r.Address || r.Route)}">📍 Google Maps</a>
+              <a class="btn btn-waze" target="_blank" rel="noopener" href="${wazeUrl(r.Lat, r.Lng, r.Address || r.Route)}">🚙 Waze</a>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderFuelAndCafes() {
+      const fuels = TRIP_DATA.Pins.filter(p => p.Layer === "fuel");
+      const cafes = TRIP_DATA.Pins.filter(p => p.Layer === "cafes");
+
+      document.getElementById("fuelList").innerHTML = fuels.map(p => `
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <span class="day-pill">${escapeHtml(p.Day)}</span>
+              <h3 class="route-title" style="font-size:15px;">⛽ ${escapeHtml(p.Name)}</h3>
+            </div>
+            <span class="status-chip chip-fuel">${escapeHtml(p.Badge)}</span>
+          </div>
+          <div class="meta-line">${escapeHtml(p.Address)}</div>
+          <div class="activities" style="margin-bottom:8px;">${escapeHtml(p.Notes)}</div>
+          <div class="btn-row">
+            <a class="btn btn-primary" target="_blank" rel="noopener" href="${gmapsUrl(p.Lat, p.Lng, p.Address || p.Name)}">📍 Maps</a>
+            <a class="btn btn-waze" target="_blank" rel="noopener" href="${wazeUrl(p.Lat, p.Lng, p.Address || p.Name)}">🚙 Waze</a>
+          </div>
+        </article>
+      `).join("");
+
+      document.getElementById("cafeList").innerHTML = cafes.map(p => `
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <span class="day-pill">${escapeHtml(p.Day)}</span>
+              <h3 class="route-title" style="font-size:15px;">☕ ${escapeHtml(p.Name)}</h3>
+            </div>
+            <span class="status-chip chip-cafe">${escapeHtml(p.Badge)}</span>
+          </div>
+          <div class="meta-line">${escapeHtml(p.Address)}</div>
+          <div class="activities" style="margin-bottom:8px;">${escapeHtml(p.Notes)}</div>
+          <div class="btn-row">
+            <a class="btn btn-primary" target="_blank" rel="noopener" href="${gmapsUrl(p.Lat, p.Lng, p.Address || p.Name)}">📍 Maps</a>
+            <a class="btn btn-waze" target="_blank" rel="noopener" href="${wazeUrl(p.Lat, p.Lng, p.Address || p.Name)}">🚙 Waze</a>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    function renderExpenses() {
+      const list = state.expenses;
+      let total = 0, fuel = 0, accom = 0;
+      list.forEach(item => {
+        const amt = Number(item.Amount_AUD) || 0;
+        total += amt;
+        const cat = String(item.Category || "").toLowerCase();
+        if (cat.includes("fuel")) fuel += amt;
+        if (cat.includes("accom")) accom += amt;
+      });
+
+      document.getElementById("statTotal").textContent = formatAUD(total);
+      document.getElementById("statPerPerson").textContent = formatAUD(total / 2);
+      document.getElementById("statFuel").textContent = formatAUD(fuel);
+      document.getElementById("statAccom").textContent = formatAUD(accom);
+
+      const el = document.getElementById("expenseList");
+      if (!list.length) {
+        el.innerHTML = `<div class="empty-note">No expenses logged yet.</div>`;
+        return;
+      }
+      el.innerHTML = list.map((item, idx) => `
+        <div class="expense-row">
+          <div>
+            <strong>${escapeHtml(item.Item)}</strong>
+            <div class="muted">${escapeHtml(item.Category)} · ${escapeHtml(item.Date || "")}${item.Status ? " · " + escapeHtml(item.Status) : ""}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="expense-amt">${formatAUD(item.Amount_AUD)}</span>
+            <button class="btn btn-danger" type="button" onclick="deleteExpense(${idx})">✕</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.deleteExpense = function(idx) {
+      state.expenses.splice(idx, 1);
+      saveExpenses();
+      renderExpenses();
+    };
+
+    function initMap() {
+      if (state.map) return;
+      state.map = L.map("map").setView([-36.2, 144.8], 6);
+      L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+        attribution: "&copy; OpenStreetMap &copy; CARTO",
+        maxZoom: 19
+      }).addTo(state.map);
+
+      L.polyline(ROUTE_COORDS, {
+        color: "#0284c7",
+        weight: 4,
+        opacity: 0.78,
+        dashArray: "8,6"
+      }).addTo(state.map);
+
+      Object.keys(LAYER_COLORS).forEach(k => {
+        state.layerGroups[k] = L.layerGroup().addTo(state.map);
+      });
+      renderMapPins();
+    }
+
+    function showPinDrawer(p) {
+      const drawer = document.getElementById("pinDrawer");
+      const color = LAYER_COLORS[p.Layer] || "#0f172a";
+      drawer.className = "pin-drawer open";
+      drawer.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div>
+            <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${color};margin-right:6px;"></span>
+            <strong>${escapeHtml(p.Name)}</strong>
+            <div class="muted" style="margin-top:2px;">${escapeHtml(p.Day)} · ${escapeHtml(p.Address)}</div>
+          </div>
+          <span class="status-chip chip-planned">${escapeHtml(p.Badge || p.Layer)}</span>
+        </div>
+        <div class="activities" style="margin:8px 0;">${escapeHtml(p.Notes)}</div>
+        <div class="btn-row">
+          <a class="btn btn-primary" target="_blank" rel="noopener" href="${gmapsUrl(p.Lat, p.Lng, p.Address || p.Name)}">📍 Google Maps</a>
+          <a class="btn btn-waze" target="_blank" rel="noopener" href="${wazeUrl(p.Lat, p.Lng, p.Address || p.Name)}">🚙 Waze</a>
+        </div>
+      `;
+    }
+
+    function renderMapPins() {
+      if (!state.map) return;
+      Object.values(state.layerGroups).forEach(g => g.clearLayers());
+      state.markersById = {};
+      const quickItems = [];
+
+      TRIP_DATA.Pins.forEach(p => {
+        const layer = p.Layer;
+        const lat = Number(p.Lat);
+        const lng = Number(p.Lng);
+        if (!state.layerGroups[layer] || isNaN(lat) || isNaN(lng)) return;
+        const color = LAYER_COLORS[layer];
+        const marker = L.circleMarker([lat, lng], {
+          radius: 8,
+          fillColor: color,
+          color: "#ffffff",
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.92
+        }).on("click", () => {
+          showPinDrawer(p);
+          state.map.setView([lat, lng], Math.max(state.map.getZoom(), 11));
+        });
+        marker.bindTooltip(p.Name, { direction: "top" });
+        marker.addTo(state.layerGroups[layer]);
+        state.markersById[p.ID] = { marker, p };
+
+        if (state.activeLayers.has(layer)) {
+          quickItems.push(`
+            <button class="quick-item" type="button" onclick="focusPin('${escapeHtml(p.ID)}')">
+              <strong><span style="color:${color}">●</span> ${escapeHtml(p.Name)}</strong>
+              <span>${escapeHtml(p.Day)} · ${escapeHtml(p.Badge || layer)}</span>
+            </button>
+          `);
+        }
+      });
+
+      document.getElementById("quickJumpList").innerHTML = quickItems.join("");
+    }
+
+    window.focusPin = function(id) {
+      const entry = state.markersById[id];
+      if (!entry || !state.map) return;
+      state.map.setView([Number(entry.p.Lat), Number(entry.p.Lng)], 13);
+      showPinDrawer(entry.p);
+      document.getElementById("map").scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+
+    // Tab switching
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        document.getElementById(`tab-${tab}`).classList.add("active");
+        if (tab === "map") {
+          setTimeout(() => {
+            initMap();
+            state.map.invalidateSize();
+          }, 80);
+        }
+      });
+    });
+
+    // Layer toggles
+    document.querySelectorAll(".layer-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        const layer = chip.dataset.layer;
+        if (state.activeLayers.has(layer)) {
+          state.activeLayers.delete(layer);
+          chip.classList.remove("active");
+          if (state.layerGroups[layer]) state.map.removeLayer(state.layerGroups[layer]);
+        } else {
+          state.activeLayers.add(layer);
+          chip.classList.add("active");
+          if (state.layerGroups[layer]) state.map.addLayer(state.layerGroups[layer]);
+        }
+        renderMapPins();
+      });
+    });
+
+    // Expense form
+    document.getElementById("expenseForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const item = document.getElementById("expItem").value.trim();
+      const cat = document.getElementById("expCat").value;
+      const amt = parseFloat(document.getElementById("expAmount").value);
+      const date = document.getElementById("expDate").value.trim() || new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+      if (!item || isNaN(amt)) return;
+
+      state.expenses.push({ Item: item, Category: cat, Date: date, Amount_AUD: amt, Status: "Logged" });
+      saveExpenses();
+      e.target.reset();
+      renderExpenses();
+    });
+
+    document.getElementById("resetExpensesBtn").addEventListener("click", () => {
+      if (confirm("Reset expenses back to the default planned budget?")) {
+        state.expenses = JSON.parse(JSON.stringify(TRIP_DATA.DefaultExpenses));
+        saveExpenses();
+        renderExpenses();
+      }
+    });
+
+    window.addEventListener("online", updateOnlineBadge);
+    window.addEventListener("offline", updateOnlineBadge);
+
+    // Boot
+    updateOnlineBadge();
+    renderItinerary();
+    renderFuelAndCafes();
+    renderExpenses();
+    fetchWeather();
+  </script>
+</body>
+</html>
